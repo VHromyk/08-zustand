@@ -6,13 +6,10 @@ import { useDebouncedCallback } from "use-debounce";
 import { Toaster } from "react-hot-toast";
 import css from "../../NotesPage.module.css";
 import { fetchNotes } from "@/lib/api";
-import type { NoteData } from "@/types/note";
 import SearchBox from "@/components/SearchBox/SearchBox";
 import NoteList from "@/components/NoteList/NoteList";
 import Pagination from "@/components/Pagination/Pagination";
-import Modal from "@/components/Modal/Modal";
-import NoteForm from "@/components/NoteForm/NoteForm";
-import useCreateNote from "@/hooks/useCreateNote";
+import { useRouter } from "next/navigation";
 
 type NotesClientProps = {
   tag?: string;
@@ -21,7 +18,7 @@ type NotesClientProps = {
 export default function NotesClient({ tag }: NotesClientProps) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const router = useRouter();
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["notes", page, query, tag],
@@ -29,20 +26,12 @@ export default function NotesClient({ tag }: NotesClientProps) {
     placeholderData: keepPreviousData,
   });
 
-  const openModal = () => setIsModalOpen(true);
-  const closeModal = () => setIsModalOpen(false);
-
-  const { mutate: createNote } = useCreateNote({ onSuccess: closeModal });
+  const openModal = () => router.push("/notes/action/create");
 
   const handleSearch = useDebouncedCallback((value: string) => {
     setQuery(value);
     setPage(1);
   }, 300);
-
-  const handleCreateNote = (note: NoteData) => {
-    createNote(note);
-    setPage(1);
-  };
 
   return (
     <div className={css.app}>
@@ -69,12 +58,6 @@ export default function NotesClient({ tag }: NotesClientProps) {
       {data && data.notes.length > 0 && <NoteList notes={data.notes} />}
 
       {data && data.notes.length === 0 && <p>No notes found.</p>}
-
-      {isModalOpen && (
-        <Modal onClose={closeModal}>
-          <NoteForm onClose={closeModal} onSubmit={handleCreateNote} />
-        </Modal>
-      )}
 
       <Toaster />
     </div>

@@ -1,10 +1,12 @@
 "use client";
 
-import { ErrorMessage, Field, Form, Formik } from "formik";
-import { useId } from "react";
+import { useActionState, useId, type ChangeEvent } from "react";
 import * as Yup from "yup";
 import css from "./NoteForm.module.css";
 import type { NoteData } from "@/types/note";
+import { useNoteStore } from "@/stores/noteStore";
+import useCreateNote from "@/hooks/useCreateNote";
+import { useRouter } from "next/navigation";
 
 export const NOTE_TAGS = [
   "Todo",
@@ -23,77 +25,112 @@ const NoteFormSchema = Yup.object().shape({
   tag: Yup.string().oneOf(NOTE_TAGS, "Invalid tag").required("Tag is required"),
 });
 
-const initialValues: NoteData = {
-  title: "",
-  content: "",
-  tag: "Todo",
-};
+type FormErrors = Partial<Record<keyof NoteData, string>>;
 
-interface NoteFormProps {
-  onClose: () => void;
-  onSubmit: (data: NoteData) => void;
-}
+const NoteForm = () => {
+  const router = useRouter();
+  const { mutate: createNote } = useCreateNote({
+    onSuccess: () => router.push("/notes/filter/all"),
+  });
 
-const NoteForm = ({ onClose, onSubmit }: NoteFormProps) => {
   const fieldId = useId();
+  const draft = useNoteStore((s) => s);
+  const setDraft = useNoteStore((s) => s.setDraft);
+  const clearDraft = useNoteStore((s) => s.clearDraft);
+
+  const handleChange = (
+    e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
+  ) => {
+    setDraft({ [e.target.name]: e.target.value });
+  };
+
+  const submitAction = async (
+    _prev: FormErrors,
+    formData: FormData,
+  ): Promise<FormErrors> => {
+    const values = {
+      title: String(formData.get("title") ?? ""),
+      content: String(formData.get("content") ?? ""),
+      tag: String(formData.get("tag") ?? ""),
+    } as NoteData;
+
+    try {
+      await NoteFormSchema.validate(values, { abortEarly: false });
+    } catch (err) {
+      if (err instanceof Yup.ValidationError) {
+        return Object.fromEntries(
+          err.inner.map((e) => [e.path, e.message]),
+        ) as FormErrors;
+      }
+      throw err;
+    }
+
+    await createNote(values);
+    clearDraft();
+    return {};
+  };
+
+  const [errors, formAction, isPending] = useActionState(submitAction, {});
 
   return (
-    <Formik
-      initialValues={initialValues}
-      validationSchema={NoteFormSchema}
-      onSubmit={onSubmit}
-    >
-      <Form className={css.form}>
-        <div className={css.formGroup}>
-          <label htmlFor={`${fieldId}-title`}>Title</label>
-          <Field
-            type="text"
-            name="title"
-            id={`${fieldId}-title`}
-            className={css.input}
-          />
-          <ErrorMessage name="title" component="span" className={css.error} />
-        </div>
+    <form action={formAction} className={css.form}>
+      <div className={css.formGroup}>
+        <label htmlFor={`${fieldId}-title`}>Title</label>
+        <input
+          type="text"
+          name="title"
+          id={`${fieldId}-title`}
+          className={css.input}
+          value={draft.title}
+          onChange={handleChange}
+        />
+        {errors.title && <span className={css.error}>{errors.title}</span>}
+      </div>
 
-        <div className={css.formGroup}>
-          <label htmlFor={`${fieldId}-content`}>Content</label>
-          <Field
-            as="textarea"
-            name="content"
-            id={`${fieldId}-content`}
-            rows={8}
-            className={css.textarea}
-          />
-          <ErrorMessage name="content" component="span" className={css.error} />
-        </div>
+      <div className={css.formGroup}>
+        <label htmlFor={`${fieldId}-content`}>Content</label>
+        <textarea
+          name="content"
+          id={`${fieldId}-content`}
+          rows={8}
+          className={css.textarea}
+          value={draft.content}
+          onChange={handleChange}
+        />
+        {errors.content && <span className={css.error}>{errors.content}</span>}
+      </div>
 
-        <div className={css.formGroup}>
-          <label htmlFor={`${fieldId}-tag`}>Tag</label>
-          <Field
-            as="select"
-            id={`${fieldId}-tag`}
-            name="tag"
-            className={css.select}
-          >
-            {NOTE_TAGS.map((tag) => (
-              <option key={tag} value={tag}>
-                {tag}
-              </option>
-            ))}
-          </Field>
-          <ErrorMessage name="tag" component="span" className={css.error} />
-        </div>
+      <div className={css.formGroup}>
+        <label htmlFor={`${fieldId}-tag`}>Tag</label>
+        <select
+          name="tag"
+          id={`${fieldId}-tag`}
+          className={css.select}
+          value={draft.tag}
+          onChange={handleChange}
+        >
+          {NOTE_TAGS.map((tag) => (
+            <option key={tag} value={tag}>
+              {tag}
+            </option>
+          ))}
+        </select>
+        {errors.tag && <span className={css.error}>{errors.tag}</span>}
+      </div>
 
-        <div className={css.actions}>
-          <button type="button" className={css.cancelButton} onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className={css.submitButton}>
-            Create note
-          </button>
-        </div>
-      </Form>
-    </Formik>
+      <div className={css.actions}>
+        <button
+          type="button"
+          className={css.cancelButton}
+          onClick={() => router.back()}
+        >
+          Cancel
+        </button>
+        <button type="submit" className={css.submitButton} disabled={isPending}>
+          {isPending ? "Creating..." : "Create note"}
+        </button>
+      </div>
+    </form>
   );
 };
 

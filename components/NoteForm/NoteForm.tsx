@@ -4,7 +4,7 @@ import { useActionState, useId, type ChangeEvent } from "react";
 import * as Yup from "yup";
 import css from "./NoteForm.module.css";
 import type { NoteData } from "@/types/note";
-import { useNoteStore } from "@/stores/noteStore";
+import { useNoteStore } from "@/lib/store/noteStore";
 import useCreateNote from "@/hooks/useCreateNote";
 import { useRouter } from "next/navigation";
 
